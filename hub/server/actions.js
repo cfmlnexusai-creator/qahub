@@ -1,6 +1,6 @@
 import { assignedStore, isAdmin } from '../js/visibility.js';
 export const ACTIONS = new Set([
-  'createCase', 'updateCase', 'softDeleteCases', 'restoreCase', 'purgeCase', 'reviewCase', 'bulkUpdateCases',
+  'createCase', 'updateCase', 'softDeleteCases', 'restoreCase', 'purgeCase', 'purgeCases', 'reviewCase', 'bulkUpdateCases',
   'saveModule', 'saveFeature', 'setArchived', 'saveMember', 'saveLabel', 'deleteLabel', 'updateProject',
   'markExported', 'clearDemoData', 'applyImport', 'importCases', 'setModuleShared', 'claimCase',
 ]);

@@ -367,11 +367,36 @@ export function createStore(persistence) {
     if (!cur) return false;
     if (!cur.deletedAt) throw new ConflictError('Move the case to the trash before deleting it permanently.');
     if (typedConfirmation !== cur.caseKey) throw new ValidationError({ confirm: `Type ${cur.caseKey} to confirm.` });
-    const now = nowIso();
-    const tombstone = { id: cur.id, entityType: 'testCase', caseKey: cur.caseKey, moduleId: cur.moduleId, title: cur.title, deletedAt: now, deletedBy: me.id };
-    const event = makeEvent({ entityType: 'testCase', entityId: id, entityLabel: cur.caseKey, moduleId: cur.moduleId, action: 'purge', actorId: me.id, note: cur.title });
-    await commit({ put: { deletedItems: [tombstone] }, del: { testCases: [id] }, events: [event], metaPatch: counterPatchFor(cur.caseKey) }, { entity: 'testCase', id });
+    await commitPurgedCases([cur], me, { entity: 'testCase', id });
     return true;
+  }
+
+  async function purgeCases(selection, typedConfirmation) {
+    const me = requireActor('case.purge');
+    if (typedConfirmation !== 'DELETE') throw new ValidationError({ confirm: 'Type DELETE to confirm.' });
+    if (!Array.isArray(selection) || !selection.length || selection.some(item => typeof item?.id !== 'string' || !Number.isInteger(item.version))
+      || new Set(selection.map(item => item.id)).size !== selection.length) {
+      throw new ValidationError({}, 'Select a valid set of trashed cases.');
+    }
+    const records = selection.map(({ id, version }) => {
+      const record = get('testCases', id);
+      if (!record?.deletedAt || record.version !== version) throw new ConflictError('The selected cases changed. Refresh Trash and review the selection again.');
+      return record;
+    });
+    await commitPurgedCases(records, me, { entity: 'testCase' });
+    return records.length;
+  }
+
+  async function commitPurgedCases(records, me, change) {
+    const now = nowIso();
+    const deletedItems = records.map(cur => ({
+      id: cur.id, entityType: 'testCase', caseKey: cur.caseKey, moduleId: cur.moduleId, title: cur.title, deletedAt: now, deletedBy: me.id,
+    }));
+    const events = records.map(cur => makeEvent({
+      entityType: 'testCase', entityId: cur.id, entityLabel: cur.caseKey, moduleId: cur.moduleId, action: 'purge', actorId: me.id, note: cur.title,
+    }));
+    const keyCounters = computeKeyCounters(records, [], meta.keyCounters);
+    await commit({ put: { deletedItems }, del: { testCases: records.map(cur => cur.id) }, events, metaPatch: { keyCounters } }, change);
   }
 
   async function reviewCase(id, decision, note = '') {
@@ -787,7 +812,7 @@ export function createStore(persistence) {
     get meta() { return meta; },
     get persistenceKind() { return persistence.kind; },
     get, activeCases, actor, setActor, can, nextCaseKey,
-    createCase, updateCase, softDeleteCases, restoreCase, purgeCase, reviewCase, bulkUpdateCases,
+    createCase, updateCase, softDeleteCases, restoreCase, purgeCase, purgeCases, reviewCase, bulkUpdateCases,
     saveModule, saveFeature, setArchived, setModuleShared, claimCase,
     saveMember, logProfileSwitch,
     saveLabel, deleteLabel, labelUsage,

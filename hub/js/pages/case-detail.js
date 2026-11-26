@@ -6,8 +6,10 @@ import { timeline } from '../components/timeline.js';
 import { confirmDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
 import { canEditCase, canDeleteCase, canClaimCase } from '../visibility.js';
+import { buildHash, parseHash } from '../router.js';
+import { filterCases, sortLibraryCases } from './cases.js';
 
-export function render({ store, root, params, setCrumbs, router }) {
+export function render({ store, root, params, query, setCrumbs, router }) {
   const c = store.get('testCases', params.id);
   const look = lookups(store);
   if (!c) {
@@ -23,8 +25,11 @@ export function render({ store, root, params, setCrumbs, router }) {
   }
   const mod = store.get('modules', c.moduleId);
   const feat = store.get('features', c.featureId);
+  const sourceList = query.list && parseHash(query.list);
+  const listQuery = sourceList?.path === '/cases' ? sourceList.query : { module: c.moduleId };
+  const list = buildHash('/cases', listQuery);
   setCrumbs([
-    { label: 'Test Cases', href: '#/cases' },
+    { label: 'Test Cases', href: list },
     { label: mod?.name || 'Unknown module', href: `#/cases?module=${c.moduleId}` },
     ...(feat ? [{ label: feat.name, href: `#/cases?module=${c.moduleId}&feature=${feat.id}` }] : []),
     { label: c.caseKey },
@@ -77,7 +82,7 @@ export function render({ store, root, params, setCrumbs, router }) {
     canEdit && c.status === 'Draft' && h('button', { type: 'button', class: 'btn', onClick: () => review('submit') }, icon('check', 16), 'Submit for review'),
     canReview && !c.deletedAt && c.status === 'Ready for Review' && h('button', { type: 'button', class: 'btn', onClick: () => review('reject') }, 'Send back'),
     canReview && !c.deletedAt && c.status === 'Ready for Review' && h('button', { type: 'button', class: 'btn btn-primary', onClick: () => review('approve') }, icon('check', 16), 'Approve'),
-    canEdit && h('a', { class: 'btn btn-primary', href: `#/cases/${c.id}/edit` }, icon('edit', 16), 'Edit'),
+    canEdit && h('a', { class: 'btn btn-primary', href: buildHash(`/cases/${c.id}/edit`, { list: sourceList?.path === '/cases' ? list : undefined }) }, icon('edit', 16), 'Edit'),
     store.can('case.edit') && menu(null, [
       store.can('case.create') && { label: 'Duplicate', icon: 'copy', onClick: () => router.go('/cases/new', { from: c.id }) },
       { label: 'Copy link', icon: 'file', onClick: () => navigator.clipboard?.writeText(location.href).then(() => toast('Link copied')).catch(() => toast('Copy failed — use the address bar', { type: 'error' })) },
@@ -91,6 +96,19 @@ export function render({ store, root, params, setCrumbs, router }) {
       h('div', { class: 'row', style: { marginBottom: '6px' } }, h('span', { class: 'key' }, c.caseKey), statusChip(c.status), priorityChip(c.priority), c.demo && h('span', { class: 'chip chip-demo plain' }, 'Demo data'), h('span', { class: 'muted small' }, `v${c.version}`)),
       h('h1', null, c.title)),
     actions));
+
+  if (!c.deletedAt) {
+    const matches = filterCases(store, listQuery);
+    if (!matches.some(record => record.id === c.id)) matches.push(c);
+    const ordered = sortLibraryCases(matches, listQuery);
+    const index = ordered.findIndex(record => record.id === c.id);
+    const previous = ordered[index - 1];
+    const next = ordered[index + 1];
+    const href = record => buildHash(`/cases/${record.id}`, { list });
+    if (previous || next) root.append(h('nav', { class: 'row', 'aria-label': 'Test case navigation', style: { marginBottom: '16px' } },
+      previous && h('a', { class: 'btn', href: href(previous), rel: 'prev' }, icon('chevronLeft', 16), `Previous · ${previous.caseKey}`),
+      next && h('a', { class: 'btn', href: href(next), rel: 'next' }, `Next · ${next.caseKey}`, icon('chevronRight', 16))));
+  }
 
   if (c.deletedAt) {
     root.append(h('div', { style: { marginBottom: '16px' } }, banner('danger', [

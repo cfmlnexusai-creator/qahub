@@ -174,6 +174,16 @@ async function main() {
   await click('a[title="Page checks"]');
   await waitFor(`document.querySelector('select[name=module]')?.value === 'mod-navigation-page-checks' || location.hash.includes('mod-navigation-page-checks')`);
   assert.equal(await store(`s.activeCases().filter(c => c.moduleId === 'mod-navigation-page-checks').length`), 100);
+  step = 'case navigation follows filtered library order';
+  await go('#/cases?module=mod-navigation-page-checks&dir=desc');
+  const caseLinks = await evaluate(`[...document.querySelectorAll('main tbody a[href*="?list="]')].slice(0, 3).map(a => a.getAttribute('href'))`);
+  assert.equal(caseLinks.length, 3);
+  await go(caseLinks[1]);
+  await waitFor(`document.querySelector('main nav[aria-label="Test case navigation"]')`);
+  assert.equal(await evaluate(`document.querySelector('main a[rel=prev]').getAttribute('href')`), caseLinks[0]);
+  assert.equal(await evaluate(`document.querySelector('main a[rel=next]').getAttribute('href')`), caseLinks[2]);
+  await click('main a[rel=next]');
+  await waitFor(`location.hash === ${JSON.stringify(caseLinks[2])} && document.querySelector('main a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(caseLinks[1])}`);
   await go('#/dashboard');
   await shot('01-cloud-dashboard');
   const tc = backend.activeCases()[0];

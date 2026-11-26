@@ -57,7 +57,7 @@ export function memberAccess(memberId, before) {
 export function recordAccessEvent(event) {
   return request('access-event', { event }, { keepalive: true });
 }
-const MUTATIONS = new Set(['createCase', 'updateCase', 'softDeleteCases', 'restoreCase', 'purgeCase', 'reviewCase',
+const MUTATIONS = new Set(['createCase', 'updateCase', 'softDeleteCases', 'restoreCase', 'purgeCase', 'purgeCases', 'reviewCase',
   'bulkUpdateCases', 'saveModule', 'saveFeature', 'setArchived', 'saveMember', 'saveLabel', 'deleteLabel',
   'updateProject', 'markExported', 'clearDemoData', 'applyImport', 'importCases', 'setModuleShared', 'claimCase']);
 export async function createCloudStore() {

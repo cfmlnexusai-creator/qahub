@@ -8,6 +8,7 @@ import { confirmDialog, formDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
 import { canEditCase, canDeleteCase, canClaimCase } from '../visibility.js';
 import { toggleModuleSharing } from './modules.js';
+import { buildHash } from '../router.js';
 
 const COLUMNS = [
   { key: 'caseKey', label: 'Key', sort: (c) => c.caseKey, always: true },
@@ -48,6 +49,18 @@ export function filterCases(store, f) {
       if (!terms.every((t) => hay.includes(t))) return false;
     }
     return true;
+  });
+}
+
+export function sortLibraryCases(list, { sort = 'caseKey', dir = 'asc' } = {}) {
+  const col = COLUMNS.find(c => c.key === sort && c.sort) || COLUMNS[0];
+  const direction = dir === 'desc' ? -1 : 1;
+  const compareKey = (a, b) => a.caseKey.localeCompare(b.caseKey, undefined, { numeric: true });
+  return [...list].sort((a, b) => {
+    if (col.key === 'caseKey') return direction * compareKey(a, b);
+    const x = col.sort(a);
+    const y = col.sort(b);
+    return direction * (x < y ? -1 : x > y ? 1 : 0) || compareKey(a, b);
   });
 }
 
@@ -190,13 +203,7 @@ export function render(ctx) {
   }
 
   function sortCases(list) {
-    const col = COLUMNS.find((c) => c.key === state.sort && c.sort) || COLUMNS[0];
-    const dir = state.dir === 'desc' ? -1 : 1;
-    return [...list].sort((a, b) => {
-      const x = col.sort(a); const y = col.sort(b);
-      if (state.sort === 'caseKey') return dir * String(x).localeCompare(String(y), undefined, { numeric: true });
-      return dir * (x < y ? -1 : x > y ? 1 : 0) || a.caseKey.localeCompare(b.caseKey, undefined, { numeric: true });
-    });
+    return sortLibraryCases(list, state);
   }
 
   function renderChips() {
@@ -362,7 +369,7 @@ export function render(ctx) {
       switch (key) {
         case 'caseKey': return h('td', { 'data-label': 'Key' }, h('span', { class: 'key' }, c.caseKey));
         case 'title': return h('td', { class: 'title-cell' },
-          h('a', { href: `#/cases/${c.id}` }, c.title),
+          h('a', { href: buildHash(`/cases/${c.id}`, { list: buildHash('/cases', queryFromState()) }) }, c.title),
           c.demo ? h('span', { class: 'chip chip-demo plain', style: { marginLeft: '6px' } }, 'Demo') : null,
           h('div', { class: 'sub' }, [look.moduleName(c.moduleId), look.featureName(c.featureId)].filter(Boolean).join(' / ')));
         case 'priority': return h('td', { 'data-label': 'Priority' }, priorityChip(c.priority));

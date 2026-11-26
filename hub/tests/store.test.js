@@ -70,6 +70,34 @@ test('seed creates 8 profiles, 10 modules and exactly 2 demo cases', async () =>
   assert.deepEqual(store.data.testCases.map((c) => c.caseKey).sort(), ['AUTH-001', 'PAT-001']);
 });
 
+test('bulk purge deletes only the reviewed trash selection and retains history and reserved keys', async () => {
+  const { store, persistence } = await freshStore();
+  const first = await store.createCase(baseCase());
+  const second = await store.createCase(baseCase({ title: 'A second trashed test case' }));
+  const other = store.activeCases().find(tc => tc.moduleId !== first.moduleId);
+  const active = store.activeCases().find(tc => tc.moduleId === first.moduleId && tc.id !== first.id && tc.id !== second.id);
+  await store.softDeleteCases([first.id, second.id, other.id]);
+  const selected = [first, second].map(tc => ({ id: tc.id, version: store.get('testCases', tc.id).version }));
+  await assert.rejects(executeAction(store, 'purgeCases', [selected, 'wrong']), ValidationError);
+  await assert.rejects(executeAction(store, 'purgeCases', [[selected[0], { ...selected[1], version: 0 }], 'DELETE']), ConflictError);
+  await assert.rejects(executeAction(store, 'purgeCases', [[selected[0], { id: active.id, version: active.version }], 'DELETE']), ConflictError);
+  assert.ok(store.get('testCases', first.id));
+  const adminId = store.actor().id;
+  store.setActor(store.data.members.find(member => member.role === 'Contributor').id);
+  await assert.rejects(executeAction(store, 'purgeCases', [selected, 'DELETE']), /Administrator access required/);
+  store.setActor(adminId);
+  assert.equal(await executeAction(store, 'purgeCases', [selected, 'DELETE']), 2);
+  const saved = (await persistence.load()).collections;
+  assert.ok(saved.testCases.some(tc => tc.id === active.id && !tc.deletedAt));
+  assert.ok(saved.testCases.some(tc => tc.id === other.id && tc.deletedAt));
+  for (const tc of [first, second]) {
+    assert.ok(!saved.testCases.some(record => record.id === tc.id));
+    assert.ok(saved.deletedItems.some(item => item.id === tc.id && item.caseKey === tc.caseKey));
+    assert.ok(saved.activity.some(event => event.entityId === tc.id && event.action === 'purge'));
+  }
+  await assert.rejects(store.createCase(baseCase({ caseKey: first.caseKey })), ValidationError);
+});
+
 test('create assigns next key, records actor and activity, persists across reload', async () => {
   const { store, persistence } = await freshStore();
   const a = await store.createCase(baseCase());

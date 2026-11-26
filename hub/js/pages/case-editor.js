@@ -3,6 +3,7 @@ import { COMPLETION_STATUSES, CASE_CONTENT_FIELDS, blankCase, normalizeCase, LIM
 import { card, field, fieldError, select, showErrors, banner, emptyState } from '../components/ui.js';
 import { toast, toastError } from '../components/toast.js';
 import { canEditCase } from '../visibility.js';
+import { buildHash } from '../router.js';
 
 // The editor manages its own state; a store change from another tab must not wipe inputs.
 export const keepAliveOnChange = true;
@@ -16,6 +17,8 @@ export function render(ctx) {
   const { store, root, params, query, setCrumbs, router } = ctx;
   const isEdit = Boolean(params.id);
   const existing = isEdit ? store.get('testCases', params.id) : null;
+  const detailQuery = isEdit && query.list ? { list: query.list } : {};
+  const detailHref = isEdit ? buildHash(`/cases/${params.id}`, detailQuery) : '#/cases';
   const source = !isEdit && query.from ? store.get('testCases', query.from) : null;
 
   if (!store.can('case.edit')) {
@@ -64,7 +67,7 @@ export function render(ctx) {
   const mod = () => store.get('modules', model.moduleId);
   setCrumbs([
     { label: 'Test Cases', href: '#/cases' },
-    ...(existing ? [{ label: mod()?.name || 'Module', href: `#/cases?module=${existing.moduleId}` }, { label: existing.caseKey, href: `#/cases/${existing.id}` }, { label: 'Edit' }] : [{ label: source ? `Duplicate ${source.caseKey}` : 'New case' }]),
+    ...(existing ? [{ label: mod()?.name || 'Module', href: `#/cases?module=${existing.moduleId}` }, { label: existing.caseKey, href: detailHref }, { label: 'Edit' }] : [{ label: source ? `Duplicate ${source.caseKey}` : 'New case' }]),
   ]);
 
   const isDirty = () => !isEqual(normalizeForCompare(model), normalizeForCompare(initial));
@@ -158,7 +161,7 @@ export function render(ctx) {
   const draftBanner = h('div');
   const saveBtn = h('button', { type: 'submit', class: 'btn btn-primary' }, icon('check', 16), existing ? 'Save changes' : 'Create case');
   const saveNewBtn = !existing ? h('button', { type: 'button', class: 'btn', onClick: () => save({ andNew: true }) }, 'Create & add another') : null;
-  const cancelBtn = h('a', { class: 'btn btn-ghost', href: existing ? `#/cases/${existing.id}` : '#/cases' }, 'Cancel');
+  const cancelBtn = h('a', { class: 'btn btn-ghost', href: detailHref }, 'Cancel');
   form.append(h('div', { class: 'editor-actions' }, saveBtn, saveNewBtn, cancelBtn, h('span', { class: 'spacer' }), dirtyIndicator, h('span', { class: 'muted small hide-sm' }, h('kbd', null, 'Ctrl'), ' + ', h('kbd', null, 'S'), ' to save')));
   form.addEventListener('submit', (e) => { e.preventDefault(); save(); });
 
@@ -195,7 +198,7 @@ export function render(ctx) {
       if (existing && rec.version === existing.version) toast('No changes to save');
       else toast(existing ? `${rec.caseKey} saved` : `${rec.caseKey} created`);
       if (andNew) router.go('/cases/new', { module: rec.moduleId, feature: rec.featureId }, { replace: true });
-      else router.go(`/cases/${rec.id}`);
+      else router.go(`/cases/${rec.id}`, detailQuery);
     } catch (e) {
       if (e.errors) {
         showErrors(form.parentElement, Object.keys(e.errors).length ? e.errors : { _form: e.message });

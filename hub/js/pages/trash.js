@@ -1,5 +1,5 @@
 import { h, icon, fmtDate, fmtRelative, plural } from '../utils.js';
-import { pageHead, card, emptyState, person, banner, lookups } from '../components/ui.js';
+import { pageHead, card, emptyState, person, banner, lookups, select } from '../components/ui.js';
 import { confirmDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
 import { canDeleteCase } from '../visibility.js';
@@ -28,6 +28,39 @@ export function render({ store, root, setCrumbs }) {
     if (!ok) return;
     try { await store.purgeCase(c.id, c.caseKey); toast(`${c.caseKey} permanently deleted`); } catch (e) { toastError(e); }
   };
+
+  if (canPurge && deleted.length) {
+    const byModule = new Map();
+    for (const record of deleted) {
+      if (!byModule.has(record.moduleId)) byModule.set(record.moduleId, []);
+      byModule.get(record.moduleId).push(record);
+    }
+    const options = [...byModule].map(([value, cases]) => ({
+      value, label: `${look.moduleName(value)} (${cases.length})`,
+    })).sort((a, b) => a.label.localeCompare(b.label));
+    const modulePicker = select([{ value: '', label: 'Choose a module' }, ...options], '', { 'aria-label': 'Module to empty from Trash' });
+    const purgeSelection = async (records, scope) => {
+      const selection = records.map(({ id, version }) => ({ id, version }));
+      const count = plural(selection.length, 'case');
+      const ok = await confirmDialog({
+        title: `Permanently delete ${count}?`,
+        message: `${count} in ${scope} will be permanently deleted. Their case keys and activity history will be retained.`,
+        confirmLabel: 'Delete permanently', danger: true, typed: 'DELETE',
+      });
+      if (!ok) return;
+      try {
+        const removed = await store.purgeCases(selection, 'DELETE');
+        toast(`${plural(removed, 'case')} permanently deleted`);
+      } catch (error) { toastError(error); }
+    };
+    const purgeModule = h('button', { type: 'button', class: 'btn btn-danger', disabled: true, onClick: () => {
+      const moduleId = modulePicker.value;
+      return purgeSelection(byModule.get(moduleId), `Trash for “${look.moduleName(moduleId)}”`);
+    } }, 'Delete trashed module cases');
+    modulePicker.addEventListener('change', () => { purgeModule.disabled = !modulePicker.value; });
+    root.append(h('div', { class: 'row', style: { marginBottom: '16px' } }, modulePicker, purgeModule,
+      h('button', { type: 'button', class: 'btn btn-danger', onClick: () => purgeSelection(deleted, 'Trash') }, 'Empty Trash')));
+  }
 
   if (!deleted.length) {
     root.append(card({ body: emptyState({ iconName: 'trash', title: 'Trash is empty', text: 'Deleted cases appear here and can be restored.' }) }));
