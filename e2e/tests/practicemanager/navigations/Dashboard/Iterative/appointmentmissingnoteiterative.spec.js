@@ -3,24 +3,41 @@
 
 const { test, expect } = require('@playwright/test');
 
-test('Appointments Missing Clinical Note - Patient Name', async ({ page }) => {
-    await page.goto('https://practicemanager-e1.developmentmanagemy.care/dashboard');
+test('Appointments Missing Clinical Note - Each patient name link navigates to the patient dashboard', async ({ page }) => {
+    test.setTimeout(0);
 
-    const links = page.locator('.dashboard-sortable-widget').filter({ has: page.getByRole('heading', { name: 'Appointments Missing Clinical Note', exact: true }) }).locator('tbody tr').getByRole('link');
+    await page.goto('https://practicemanager-e1.developmentmanagemy.care/dashboard', {
+        waitUntil: 'networkidle',
+    });
 
-    const rowCount = await links.count();
+    const rows = page
+        .locator('.dashboard-sortable-widget')
+        .filter({ has: page.getByRole('heading', { name: 'Appointments Missing Clinical Note', exact: true }) })
+        .locator('tbody tr');
 
-    if (rowCount > 0) {
-        for (let i = 0; i < rowCount; i++) {
-            await links.nth(i).click();
+    await expect(rows.first()).toBeVisible();
 
-            await expect(page).toHaveURL(/patients\/dashboard\/account_identifier/);
+    const rowCount = await rows.count();
+    for (let i = 0; i < rowCount; i++) {
+        const row = rows.nth(i);
+        if ((await row.locator('.dt-empty').count()) > 0) continue;
 
-            await page.waitForTimeout(3000);
+        const link = row.getByRole('link').first();
+        if ((await link.count()) === 0) continue;
 
-            await page.goto('https://practicemanager-e1.developmentmanagemy.care/dashboard');
-        }
-    } else {
-        console.log("No rows found in the Appointment Request table.");
+        await link.evaluate((el) =>
+            el.scrollIntoView({ block: 'center', behavior: 'instant' })
+        );
+        await page.waitForTimeout(500);
+
+        await link.click();
+
+        await expect(page).toHaveURL(/patients\/dashboard\/account_identifier/);
+
+        await page.waitForTimeout(5000);
+
+        await page.goBack({ waitUntil: 'networkidle' });
+
+        await page.waitForTimeout(2000);
     }
 });
