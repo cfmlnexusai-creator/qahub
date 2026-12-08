@@ -15,7 +15,7 @@ export async function supabase(path, { method = 'GET', body, token, publicKey = 
   return value;
 }
 export async function readWorkspace({ summary = false } = {}) {
-  const select = summary ? 'revision,members:snapshot->collections->members' : 'revision,snapshot';
+  const select = summary ? 'revision,members' : 'revision,snapshot';
   const rows = await supabase('/rest/v1/qa_workspace?id=eq.default&select=' + select);
   if (!rows?.[0]) throw Object.assign(new Error('The shared workspace has not been seeded.'), { status: 503 });
   return rows[0];
