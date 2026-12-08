@@ -82,7 +82,9 @@ test('HTTP API authenticates, persists, rejects stale saves and compresses large
       return Response.json({ logins: 1, activeDays: 1, days: [] });
     }
     if (path === '/rest/v1/qa_workspace') {
-      if (new URL(url).searchParams.get('select').includes('members:')) return Response.json([{ revision, members: snapshot.collections.members }]);
+      const select = new URL(url).searchParams.get('select');
+      if (select === 'revision,members') return Response.json([{ revision, members: snapshot.collections.members }]);
+      assert.equal(select, 'revision,snapshot');
       return Response.json([{ snapshot, revision }]);
     }
     if (path === '/rest/v1/rpc/qa_commit_workspace') {
