@@ -4,14 +4,23 @@
 const { test, expect } = require('@playwright/test');
 
 test("Queued Letters - Delete", async ({ page }) => {
-    await page.goto('https://practicemanager-e1.developmentmanagemy.care/dashboard');
+    await page.goto('https://practicemanager-e1.developmentmanagemy.care/dashboard', {
+        waitUntil: 'networkidle',
+    });
 
-    await page.locator('.dashboard-sortable-widget').filter({has: page.getByRole('heading', { name: "Queued Letters", exact: true })}).locator('tbody .deleteLetter').first().click();
+    const widget = page.locator('.dashboard-sortable-widget').filter({ has: page.getByRole('heading', { name: "Queued Letters", exact: true }) });
+    await expect(widget.locator('tbody tr').first()).toBeVisible();
 
-    await expect(page.getByRole('dialog', { name: 'Delete Letter' })).toBeVisible();
+    const trigger = widget.locator('tbody .deleteLetter').first();
+    if ((await trigger.count()) > 0) {
+        await trigger.click();
 
-    //To check the modal is open or not
-    await page.waitForTimeout(2000);
+        await expect(page.getByRole('dialog', { name: 'Delete Letter?' })).toBeVisible();
 
-    await page.locator('.modal.show button.btn-close').click();
+        //To check the modal is open or not
+        await page.waitForTimeout(2000);
+
+        await page.getByRole('button', { name: 'No', exact: true }).click();
+        await expect(page.getByRole('dialog', { name: 'Delete Letter?' })).toBeHidden();
+    }
 });

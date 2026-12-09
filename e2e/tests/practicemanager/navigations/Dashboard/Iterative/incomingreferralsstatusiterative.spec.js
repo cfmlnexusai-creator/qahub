@@ -22,7 +22,7 @@ test('Incoming Referrals - Status (Iterative)', async ({ page }) => {
         const row = rows.nth(i);
         if ((await row.locator('.dt-empty').count()) > 0) continue;
 
-        const trigger = row.locator('.referralStatus');
+        const trigger = row.locator('#referralStatus');
         if ((await trigger.count()) === 0) continue;
 
         await trigger.evaluate((el) =>

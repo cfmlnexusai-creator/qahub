@@ -32,11 +32,11 @@ test('Queued Letters - Delete (Iterative)', async ({ page }) => {
 
         await trigger.click();
 
-        await expect(page.getByRole('dialog', { name: 'Delete Letter' })).toBeVisible();
+        await expect(page.getByRole('dialog', { name: 'Delete Letter?' })).toBeVisible();
 
         await page.waitForTimeout(3000);
 
-        await page.locator('.modal.show button.btn-close').click();
-        await expect(page.locator('.modal.show')).toHaveCount(0);
+        await page.getByRole('button', { name: 'No', exact: true }).click();
+        await expect(page.getByRole('dialog', { name: 'Delete Letter?' })).toBeHidden();
     }
 });

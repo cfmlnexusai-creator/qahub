@@ -22,22 +22,34 @@ test('Oldest Invoices - Action (Iterative)', async ({ page }) => {
         const row = rows.nth(i);
         if ((await row.locator('.dt-empty').count()) > 0) continue;
 
-        const link = row.getByRole('link').first();
-        if ((await link.count()) === 0) continue;
+        const actionLink = row.getByRole('link').first();
+        if ((await actionLink.count()) > 0) {
+            await actionLink.evaluate((el) =>
+                el.scrollIntoView({ block: 'center', behavior: 'instant' })
+            );
+            await page.waitForTimeout(500);
 
-        await link.evaluate((el) =>
-            el.scrollIntoView({ block: 'center', behavior: 'instant' })
-        );
-        await page.waitForTimeout(500);
+            const pageEvent = page.waitForEvent('popup');
+            await actionLink.click();
+            const payPage = await pageEvent;
+            await expect(payPage).toHaveURL(/invoicePay\/invoice/);
+            await payPage.waitForTimeout(2000);
+            await payPage.close();
+        }
 
-        await link.click();
+        const patientLink = row.getByRole('link').nth(1);
+        if ((await patientLink.count()) > 0) {
+            await patientLink.evaluate((el) =>
+                el.scrollIntoView({ block: 'center', behavior: 'instant' })
+            );
+            await page.waitForTimeout(500);
 
-        await expect(page).toHaveURL(/invoices\/invoiceDetail\/recordid/);
-
-        await page.waitForTimeout(5000);
-
-        await page.goBack({ waitUntil: 'networkidle' });
-
-        await page.waitForTimeout(2000);
+            const pageEvent = page.waitForEvent('popup');
+            await patientLink.click();
+            const detailPage = await pageEvent;
+            await expect(detailPage).toHaveURL(/invoices\/invoiceDetail\/recordid/);
+            await detailPage.waitForTimeout(2000);
+            await detailPage.close();
+        }
     }
 });
