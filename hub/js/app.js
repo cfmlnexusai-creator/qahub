@@ -3,7 +3,7 @@ import { CLOUD_SESSION_KEY, cloudSession, cloudLogin, cloudSignOut, createCloudS
 
 import { createIndexedDbPersistence, createMemoryPersistence } from './db.js';
 import { createStore } from './store.js';
-import { assignedStore, isAdmin } from './visibility.js';
+import { assignedStore, isAdmin, libraryCases } from './visibility.js';
 import { createRouter } from './router.js';
 import { h, icon, clear, prefs, fmtRelative } from './utils.js';
 import { openModal, confirmDialog, isModalOpen } from './components/modal.js';
@@ -28,8 +28,8 @@ import * as assign from './pages/assign.js';
 const NAV = [
   { section: 'Workspace' },
   { href: '#/dashboard', label: 'Dashboard', icon: 'dashboard', match: /^\/dashboard/ },
-  { href: '#/cases', label: 'Test Cases', icon: 'cases', match: /^\/cases/, count: (s) => s.activeCases().length },
-  { href: '#/cases?module=mod-navigation-page-checks', label: 'Page checks', icon: 'cases', match: /^\/cases/, moduleId: 'mod-navigation-page-checks', show: s => Boolean(s.get('modules', 'mod-navigation-page-checks')), count: s => s.activeCases().filter(c => c.moduleId === 'mod-navigation-page-checks').length },
+  { href: '#/cases', label: 'Test Cases', icon: 'cases', match: /^\/cases/, count: (s) => libraryCases(s).length },
+  { href: '#/cases?module=mod-navigation-page-checks', label: 'Page checks', icon: 'cases', match: /^\/cases/, moduleId: 'mod-navigation-page-checks', show: s => { const mod = s.get('modules', 'mod-navigation-page-checks'); return mod && !mod.archived; }, count: s => libraryCases(s, 'mod-navigation-page-checks').length },
   { href: '#/modules', label: 'Modules & Features', icon: 'modules', match: /^\/modules/ },
   { href: '#/suites', label: 'Test Suites', icon: 'suites', match: /^\/suites/ },
   { section: 'Records' },
@@ -37,7 +37,7 @@ const NAV = [
   { href: '#/trash', label: 'Trash', icon: 'trash', match: /^\/trash/, count: (s) => s.data.testCases.filter((c) => c.deletedAt).length || '' },
   { section: 'Team & data' },
   { href: '#/team', label: 'Team', icon: 'team', match: /^\/team/ },
-  { href: '#/assign', label: 'Assign work', icon: 'user', match: /^\/assign/, show: (s) => s.can('case.assign'), count: (s) => s.activeCases().filter((c) => !c.assignedTo).length || '' },
+  { href: '#/assign', label: 'Assign work', icon: 'user', match: /^\/assign/, show: (s) => s.can('case.assign'), count: (s) => libraryCases(s).filter((c) => !c.assignedTo).length || '' },
   { href: '#/data', label: 'Import / Export', icon: 'data', match: /^\/data/ },
   { href: '#/settings', label: 'Settings', icon: 'settings', match: /^\/settings/ },
 ];

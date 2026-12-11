@@ -3,11 +3,12 @@
 
 import { h, icon, clear } from '../utils.js';
 import { confirmDialog } from '../components/modal.js';
+import { libraryCases } from '../visibility.js';
 
 const fmt = (n) => n.toLocaleString('en-US');
 
 function stats(store) {
-  const active = store.activeCases();
+  const active = libraryCases(store);
   const crit = active.filter((c) => c.priority === 'Critical').length;
   return [
     [fmt(active.length), 'test cases'],

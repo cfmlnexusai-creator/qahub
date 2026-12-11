@@ -59,33 +59,39 @@ export function featureDialog(store, moduleId, existing = null) {
   });
 }
 
-export function render({ store, root, setCrumbs, router }) {
+export function render({ store, root, setCrumbs, router, query }) {
   setCrumbs([{ label: 'Modules & Features' }]);
   const canEdit = store.can('structure.edit');
-  const showArchived = prefs.get('showArchivedModules', false);
+  const archivedView = query.view === 'archived';
+  const showArchivedFeatures = prefs.get('showArchivedFeatures', false);
   const active = store.activeCases();
   const live = active.filter((c) => c.status !== 'Deprecated');
 
-  const toggle = h('label', { class: 'check small' }, h('input', {
-    type: 'checkbox', checked: showArchived, onChange: (e) => { prefs.set('showArchivedModules', e.target.checked); router.refresh(); },
-  }), 'Show archived');
+  const featureToggle = h('label', { class: 'check small' }, h('input', {
+    type: 'checkbox', checked: showArchivedFeatures,
+    onChange: (e) => { prefs.set('showArchivedFeatures', e.target.checked); router.refresh(); },
+  }), 'Show archived features');
 
   root.append(pageHead({
     title: 'Modules & Features',
     subtitle: 'Organise cases by module → feature/operation. Archive instead of deleting so history and keys stay intact.',
-    actions: [toggle, canEdit && h('button', { type: 'button', class: 'btn btn-primary', onClick: () => moduleDialog(store) }, icon('plus', 16), 'New module')],
+    actions: [!archivedView && featureToggle, !archivedView && canEdit && h('button', { type: 'button', class: 'btn btn-primary', onClick: () => moduleDialog(store) }, icon('plus', 16), 'New module')],
   }));
+  root.append(h('nav', { class: 'tabs', 'aria-label': 'Module views' },
+    h('a', { class: 'tab', href: '#/modules', 'aria-current': archivedView ? undefined : 'page' }, 'Active modules'),
+    h('a', { class: 'tab', href: '#/modules?view=archived', 'aria-current': archivedView ? 'page' : undefined }, 'Archived modules')));
 
   const actorId = store.actor()?.id;
   const admin = isAdmin(store);
   const modulesWithVisibleCases = new Set(active.map((c) => c.moduleId));
   const mods = store.data.modules
-    .filter((m) => (showArchived || !m.archived) && (
+    .filter((m) => Boolean(m.archived) === archivedView && (
       admin || m.sharedWithTeam || (actorId && m.ownerId === actorId) || modulesWithVisibleCases.has(m.id)
     ))
-    .sort((a, b) => (a.archived - b.archived) || (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
+    .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name));
   if (!mods.length) {
-    root.append(card({ body: emptyState({ iconName: 'modules', title: 'No modules yet', text: 'Add the modules of the application under test, e.g. Patients or Billing.', action: canEdit && h('button', { type: 'button', class: 'btn btn-primary', onClick: () => moduleDialog(store) }, 'New module') }) }));
+    const title = archivedView ? 'No archived modules' : 'No active modules';
+    root.append(card({ body: emptyState({ iconName: 'modules', title }) }));
     return;
   }
 
@@ -94,7 +100,9 @@ export function render({ store, root, setCrumbs, router }) {
     if (archived) {
       const ok = await confirmDialog({
         title: `Archive ${item.name}?`,
-        message: `It will be hidden from pickers and the dashboard. ${n ? `Its ${plural(n, 'case')} stay in the library and keep their keys.` : ''} You can unarchive at any time.`,
+        message: collection === 'modules'
+          ? `This module will move to Archived modules. ${n ? `Its ${plural(n, 'case')} will be hidden from the default test case list and dashboard.` : ''} You can unarchive it at any time.`
+          : 'This feature will be hidden from feature pickers. You can unarchive it at any time.',
         confirmLabel: 'Archive',
       });
       if (!ok) return;
@@ -107,7 +115,7 @@ export function render({ store, root, setCrumbs, router }) {
 
   root.append(h('div', { class: 'grid grid-3' }, mods.map((m) => {
     const mCases = live.filter((c) => c.moduleId === m.id);
-    const feats = store.data.features.filter((f) => f.moduleId === m.id && (showArchived || !f.archived)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+    const feats = store.data.features.filter((f) => f.moduleId === m.id && (archivedView || showArchivedFeatures || !f.archived)).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
     const target = m.targetCases;
     const pct = target ? Math.min(100, Math.round((mCases.length / target) * 100)) : null;
     const approved = mCases.filter((c) => c.status === 'Approved').length;
@@ -118,7 +126,7 @@ export function render({ store, root, setCrumbs, router }) {
         canEdit && menu(null, [
           { label: 'Edit module', icon: 'edit', onClick: () => moduleDialog(store, m) },
           { label: 'Add feature', icon: 'plus', onClick: () => featureDialog(store, m.id) },
-          { label: 'New case in module', icon: 'cases', onClick: () => router.go('/cases/new', { module: m.id }) },
+          !m.archived && { label: 'New case in module', icon: 'cases', onClick: () => router.go('/cases/new', { module: m.id }) },
           { label: 'Export module JSON', icon: 'data', onClick: () => router.go('/data', { module: m.id }) },
           'sep',
           m.archived ? { label: 'Unarchive', icon: 'restore', onClick: () => archive('modules', m, false) } : { label: 'Archive module', icon: 'archive', onClick: () => archive('modules', m, true) },
@@ -126,7 +134,7 @@ export function render({ store, root, setCrumbs, router }) {
       h('div', { class: 'card-body' },
         m.sharedWithTeam && plainChip('Shared with everyone'),
         store.can('module.share') && h('button', { type: 'button', class: 'btn btn-sm', disabled: m.archived && !m.sharedWithTeam, onClick: () => toggleModuleSharing(store, m) }, m.sharedWithTeam ? 'Stop sharing' : 'Share with everyone'),
-        m.sharedWithTeam && h('p', { class: 'muted small' }, 'Open the case list and use Assign to me on an unassigned case.'),
+        m.sharedWithTeam && !m.archived && h('p', { class: 'muted small' }, 'Open the case list and use Assign to me on an unassigned case.'),
         m.description ? h('p', { class: 'muted small' }, m.description) : null,
         h('div', { class: 'row small' },
           h('span', null, h('strong', null, String(mCases.length)), ' cases'),
@@ -146,7 +154,7 @@ export function render({ store, root, setCrumbs, router }) {
               h('span', { class: 'muted small' }, String(n)),
               canEdit && menu(null, [
                 { label: 'Edit feature', icon: 'edit', onClick: () => featureDialog(store, m.id, f) },
-                { label: 'New case here', icon: 'plus', onClick: () => router.go('/cases/new', { module: m.id, feature: f.id }) },
+                !m.archived && { label: 'New case here', icon: 'plus', onClick: () => router.go('/cases/new', { module: m.id, feature: f.id }) },
                 f.archived ? { label: 'Unarchive', icon: 'restore', onClick: () => archive('features', f, false) } : { label: 'Archive', icon: 'archive', onClick: () => archive('features', f, true) },
               ], { label: `Actions for ${f.name}` }));
           }))

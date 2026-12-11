@@ -6,7 +6,7 @@ import {
 } from '../components/ui.js';
 import { confirmDialog, formDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
-import { canEditCase, canDeleteCase, canClaimCase } from '../visibility.js';
+import { canEditCase, canDeleteCase, canClaimCase, libraryCases } from '../visibility.js';
 import { toggleModuleSharing } from './modules.js';
 import { buildHash } from '../router.js';
 
@@ -32,8 +32,7 @@ let selectionScope = '';
 export function filterCases(store, f) {
   const q = (f.q || '').trim().toLowerCase();
   const terms = q ? q.split(/\s+/) : [];
-  return store.activeCases().filter((c) => {
-    if (f.module && c.moduleId !== f.module) return false;
+  return libraryCases(store, f.module).filter((c) => {
     if (f.feature && c.featureId !== f.feature) return false;
     if (f.completion && (c.completionStatus || 'Pending') !== f.completion) return false;
     if (f.status && c.status !== f.status) return false;
@@ -80,6 +79,7 @@ export function render(ctx) {
   if (scope !== selectionScope) { selected = new Set(); selectionScope = scope; }
 
   const mod = state.f.module ? store.get('modules', state.f.module) : null;
+  const canCreate = store.can('case.create') && !mod?.archived;
   const feat = state.f.feature ? store.get('features', state.f.feature) : null;
   setCrumbs([{ label: 'Test Cases', href: '#/cases' }, ...(mod ? [{ label: mod.name, href: `#/cases?module=${mod.id}` }] : []), ...(feat ? [{ label: feat.name }] : [])]);
 
@@ -91,11 +91,12 @@ export function render(ctx) {
   };
   root.append(pageHead({
     title: mod ? `${mod.name}${feat ? ` / ${feat.name}` : ''}` : store.actor()?.role !== 'Admin' ? 'My & shared test cases' : 'Test Case Library',
-    subtitle: mod?.description || 'Search, filter and manage documented test cases.',
+    subtitle: mod?.archived ? 'Archived module' : mod?.description || 'Search, filter and manage documented test cases.',
     actions: [
+      mod?.archived && h('a', { class: 'btn', href: '#/modules?view=archived' }, 'Archived modules'),
       mod && store.can('module.share') && h('button', { type: 'button', class: 'btn', disabled: mod.archived && !mod.sharedWithTeam, onClick: () => toggleModuleSharing(store, mod) }, mod.sharedWithTeam ? 'Stop sharing' : 'Share with everyone'),
       h('button', { type: 'button', class: 'btn', onClick: exportCsv }, icon('data', 16), 'Export CSV'),
-      store.can('case.create') && h('a', { class: 'btn btn-primary', href: `#/cases/new${state.f.module ? `?module=${state.f.module}${state.f.feature ? `&feature=${state.f.feature}` : ''}` : ''}` }, icon('plus', 16), 'New case'),
+      canCreate && h('a', { class: 'btn btn-primary', href: `#/cases/new${state.f.module ? `?module=${state.f.module}${state.f.feature ? `&feature=${state.f.feature}` : ''}` : ''}` }, icon('plus', 16), 'New case'),
     ],
   }));
 
@@ -112,10 +113,10 @@ export function render(ctx) {
     });
     return s;
   };
-  const featureOpts = state.f.module ? store.data.features.filter((f) => f.moduleId === state.f.module && (!f.archived || f.id === state.f.feature)).map((f) => ({ value: f.id, label: f.name })) : [];
+  const featureOpts = state.f.module ? store.data.features.filter((f) => f.moduleId === state.f.module && (mod?.archived || !f.archived || f.id === state.f.feature)).map((f) => ({ value: f.id, label: f.name })) : [];
   const toolbar = h('div', { class: 'toolbar' },
     h('div', { class: 'search' }, icon('search', 16), search),
-    sel('module', 'All modules', mods.map((m) => ({ value: m.id, label: m.name }))),
+    sel('module', 'All active modules', mods.map((m) => ({ value: m.id, label: m.archived ? `${m.name} (archived)` : m.name }))),
     featureOpts.length ? sel('feature', 'All features', featureOpts) : null,
     sel('completion', 'Any completion', COMPLETION_STATUSES),
     sel('status', 'Any status', CASE_STATUSES),
@@ -149,7 +150,7 @@ export function render(ctx) {
     add('automation', 'Automation', AUTOMATION_STATUSES);
     add('assignee', 'Assignee', [{ value: 'none', label: 'Unassigned' }, ...store.data.members.map((m) => ({ value: m.id, label: m.displayName }))]);
     add('account', 'Account', store.data.accounts.map((a) => ({ value: a.id, label: a.name })));
-    const tags = [...new Set(store.activeCases().flatMap((c) => c.tags))].sort();
+    const tags = [...new Set(libraryCases(store, state.f.module).flatMap((c) => c.tags))].sort();
     add('tag', 'Tag', tags);
     return wrap;
   }
@@ -240,7 +241,7 @@ export function render(ctx) {
       canBulk && !editableSelection && h('span', { class: 'muted small' }, 'Select only cases assigned to you to bulk edit.'),
       h('button', {
         type: 'button', class: 'btn btn-sm', onClick: () => {
-          const rows = sortCases(store.activeCases().filter((c) => selected.has(c.id)));
+          const rows = sortCases(libraryCases(store, state.f.module).filter((c) => selected.has(c.id)));
           downloadFile(`qa-hub-selected-${new Date().toISOString().slice(0, 10)}.csv`, casesToCsv(rows, look), 'text/csv');
         },
       }, 'CSV'),
@@ -330,6 +331,10 @@ export function render(ctx) {
 
   function update() {
     const all = sortCases(filterCases(store, state.f));
+    if (selected.size) {
+      const available = new Set(libraryCases(store, state.f.module).map(c => c.id));
+      selected = new Set([...selected].filter(id => available.has(id)));
+    }
     const pages = Math.max(1, Math.ceil(all.length / state.size));
     state.page = Math.min(state.page, pages);
     const pageRows = all.slice((state.page - 1) * state.size, state.page * state.size);
@@ -341,7 +346,7 @@ export function render(ctx) {
     if (!all.length) {
       const anyFilter = FILTER_KEYS.some((k) => state.f[k]);
       tableWrap.replaceChildren(emptyState(anyFilter
-        ? { iconName: 'search', title: 'No cases match these filters', text: 'Try removing a filter or searching for something else.', action: h('button', { type: 'button', class: 'btn', onClick: () => router.go('/cases', {}) }, 'Clear filters') }
+        ? { iconName: 'search', title: 'No cases match these filters', text: 'Try removing a filter or searching for something else.', action: h('button', { type: 'button', class: 'btn', onClick: () => router.go('/cases', mod?.archived ? { module: mod.id } : {}) }, 'Clear filters') }
         : { iconName: 'cases', title: store.can('case.create') ? 'No test cases yet' : 'No cases assigned yet', text: store.can('case.create') ? 'Document your first case — it takes about a minute.' : 'Your administrator can assign test cases to you. They will appear here.', action: store.can('case.create') && h('a', { class: 'btn btn-primary', href: '#/cases/new' }, icon('plus', 16), 'New case') }));
       pager.replaceChildren();
       return;

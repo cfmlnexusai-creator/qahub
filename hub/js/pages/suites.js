@@ -2,6 +2,7 @@ import { h, icon, plural } from '../utils.js';
 import { pageHead, card, emptyState, menu, priorityChip, statusChip } from '../components/ui.js';
 import { formDialog, confirmDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
+import { libraryCases } from '../visibility.js';
 
 /** Shared editor for configurable labels (suites, accounts). */
 export function labelDialog(store, collection, existing = null) {
@@ -52,7 +53,7 @@ export function render({ store, root, setCrumbs }) {
     root.append(card({ body: emptyState({ iconName: 'suites', title: 'No suites', text: 'Create suites like Smoke, Sanity or Regression.' }) }));
     return;
   }
-  const active = store.activeCases();
+  const active = libraryCases(store);
   root.append(h('div', { class: 'grid grid-2' }, suites.map((s) => {
     const cases = active.filter((c) => c.suites.includes(s.id));
     const crit = cases.filter((c) => c.priority === 'Critical').length;

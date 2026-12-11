@@ -8,6 +8,7 @@ import { pageHead, card, barList, emptyState, select, field, avatar, banner } fr
 import { confirmDialog } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
 import { buildHash } from '../router.js';
+import { libraryCases } from '../visibility.js';
 
 // Kept across re-renders (the page re-renders after every store change).
 const sel = { module: '', feature: '', suite: '', priority: '', status: '', onlyUnassigned: true, member: '' };
@@ -15,7 +16,7 @@ const sel = { module: '', feature: '', suite: '', priority: '', status: '', only
 const fmt = (n) => n.toLocaleString('en-US');
 
 function matching(store) {
-  return store.activeCases().filter((c) => (!sel.module || c.moduleId === sel.module)
+  return libraryCases(store).filter((c) => (!sel.module || c.moduleId === sel.module)
     && (!sel.feature || c.featureId === sel.feature)
     && (!sel.suite || c.suites.includes(sel.suite))
     && (!sel.priority || c.priority === sel.priority)
@@ -31,7 +32,7 @@ export function render({ store, root, setCrumbs }) {
     return;
   }
 
-  const active = store.activeCases();
+  const active = libraryCases(store);
   const members = store.data.members.filter((m) => m.active !== false);
   const unassigned = active.filter((c) => !c.assignedTo).length;
   const stat = (label, value, sub, href) => h('a', { class: 'card stat', href }, h('div', { class: 'stat-label' }, label), h('div', { class: 'stat-value' }, fmt(value)), sub && h('div', { class: 'stat-sub' }, sub));
@@ -43,6 +44,7 @@ export function render({ store, root, setCrumbs }) {
 
   // ---- bulk assign form --------------------------------------------------------------------
   const modules = store.data.modules.filter((m) => !m.archived).sort((a, b) => (a.order ?? 0) - (b.order ?? 0));
+  if (sel.module && !modules.some(m => m.id === sel.module)) sel.module = '';
   if (sel.feature && store.get('features', sel.feature)?.moduleId !== sel.module) sel.feature = '';
   const suites = [...store.data.testSuites].sort((a, b) => (a.order ?? 999) - (b.order ?? 999));
 

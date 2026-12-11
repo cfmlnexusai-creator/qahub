@@ -184,6 +184,38 @@ async function main() {
   assert.equal(await evaluate(`document.querySelector('main a[rel=next]').getAttribute('href')`), caseLinks[2]);
   await click('main a[rel=next]');
   await waitFor(`location.hash === ${JSON.stringify(caseLinks[2])} && document.querySelector('main a[rel=prev]')?.getAttribute('href') === ${JSON.stringify(caseLinks[1])}`);
+
+  step = 'archiving separates modules and hides their cases from normal work';
+  const navModuleCard = '.module-card[aria-labelledby="mod-mod-navigation-page-checks"]';
+  const navModuleActions = `${navModuleCard} button[aria-haspopup="menu"]`;
+  await go('#/modules');
+  await click(navModuleActions);
+  await clickText(`${navModuleCard} [role=menuitem]`, 'Archive module');
+  await clickText('dialog[open] .modal-foot button', 'Archive');
+  await waitFor(`!document.querySelector(${JSON.stringify(navModuleCard)}) && !document.querySelector('a[title="Page checks"]')`);
+
+  await go('#/cases?q=NAV-001');
+  await waitFor(`document.querySelector('main .table-wrap')?.textContent.includes('No cases match these filters')`);
+  await go('#/dashboard');
+  await waitFor(`document.querySelector('main a.stat[href="#/cases"] .stat-value')?.textContent.replaceAll(',', '') === '3815'`);
+
+  await go('#/modules');
+  await click('main .tabs a[href="#/modules?view=archived"]');
+  await waitFor(`document.querySelector('main .tabs [aria-current="page"]')?.textContent === 'Archived modules'`);
+  assert.equal(await evaluate(`[...document.querySelectorAll('main .module-card')].every(card => card.classList.contains('archived'))`), true);
+  await click(`${navModuleCard} h2 a`);
+  await waitFor(`document.querySelector('main tbody')?.textContent.includes('NAV-001')`);
+  assert.equal(await evaluate(`document.querySelector('main .page-head')?.textContent.includes('Archived module')`), true);
+
+  step = 'unarchiving returns cases to the library';
+  await click('main .page-head a[href="#/modules?view=archived"]');
+  await waitFor(`document.querySelector(${JSON.stringify(navModuleCard)})`);
+  await click(navModuleActions);
+  await clickText(`${navModuleCard} [role=menuitem]`, 'Unarchive');
+  await waitFor(`!document.querySelector(${JSON.stringify(navModuleCard)}) && document.querySelector('a[title="Page checks"]')`);
+  await go('#/cases?q=NAV-001');
+  await waitFor(`document.querySelector('main tbody')?.textContent.includes('NAV-001')`);
+
   await go('#/dashboard');
   await shot('01-cloud-dashboard');
   const tc = backend.activeCases()[0];

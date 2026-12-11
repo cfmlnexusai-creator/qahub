@@ -26,7 +26,8 @@ export function render({ store, root, params, query, setCrumbs, router }) {
   const mod = store.get('modules', c.moduleId);
   const feat = store.get('features', c.featureId);
   const sourceList = query.list && parseHash(query.list);
-  const listQuery = sourceList?.path === '/cases' ? sourceList.query : { module: c.moduleId };
+  const listQuery = sourceList?.path === '/cases' && (!mod?.archived || sourceList.query.module === c.moduleId)
+    ? sourceList.query : { module: c.moduleId };
   const list = buildHash('/cases', listQuery);
   setCrumbs([
     { label: 'Test Cases', href: list },

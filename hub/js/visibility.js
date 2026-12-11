@@ -44,8 +44,13 @@ export function assignedStore(store) {
   });
 }
 
+// An explicit module view can show archived cases. Workspace-wide lists omit them.
+export function libraryCases(store, moduleId = '') {
+  return store.activeCases().filter(c => moduleId ? c.moduleId === moduleId : !store.get('modules', c.moduleId)?.archived);
+}
+
 export function developerProgress(store) {
-  const cases = store.activeCases();
+  const cases = libraryCases(store);
   const rows = store.data.members.filter((m) => m.active !== false || cases.some((c) => c.assignedTo === m.id))
     .map((m) => ({ id: m.id, name: m.displayName, active: m.active !== false }));
   rows.push({ id: '', name: 'Unassigned', active: true });

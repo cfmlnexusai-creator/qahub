@@ -3,7 +3,7 @@ import { PRIORITIES, CASE_STATUSES, TEST_LEVELS } from '../schema.js';
 import { ACTIONS } from '../activity.js';
 import { pageHead, card, barList, emptyState, person, statusChip, priorityChip, banner } from '../components/ui.js';
 import { buildHash } from '../router.js';
-import { developerProgress, isAdmin } from '../visibility.js';
+import { developerProgress, isAdmin, libraryCases } from '../visibility.js';
 
 const STATUS_COLORS = { Draft: 'var(--chart-5)', 'Ready for Review': 'var(--chart-3)', Approved: 'var(--ok)', Deprecated: 'var(--border-strong)' };
 const PRIORITY_COLORS = { Critical: 'var(--p-critical)', High: 'var(--p-high)', Medium: 'var(--p-medium)', Low: 'var(--p-low)' };
@@ -81,11 +81,11 @@ function trendChart(activity) {
 export function render({ store, root, setCrumbs }) {
   setCrumbs([{ label: 'Dashboard' }]);
   const me = store.actor();
-  const all = store.data.testCases.filter(c => isAdmin(store) || c.assignedTo === me?.id || c.createdBy === me?.id);
-  const active = all.filter((c) => !c.deletedAt);
+  const ownCasesOrAdmin = c => isAdmin(store) || c.assignedTo === me?.id || c.createdBy === me?.id;
+  const active = libraryCases(store).filter(ownCasesOrAdmin);
   const live = active.filter((c) => c.status !== 'Deprecated');
   const byStatus = countBy(active, (c) => c.status);
-  const trashCount = all.length - active.length;
+  const trashCount = store.data.testCases.filter(c => c.deletedAt && ownCasesOrAdmin(c)).length;
 
   root.append(pageHead({
     title: isAdmin(store) ? store.meta.project.name : 'My testing workspace',
@@ -142,7 +142,11 @@ export function render({ store, root, setCrumbs }) {
 
   const mine = me ? active.filter((c) => c.assignedTo === me.id && c.status !== 'Deprecated').sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)) : [];
   const review = active.filter((c) => c.status === 'Ready for Review').sort((a, b) => a.updatedAt.localeCompare(b.updatedAt));
-  const recent = store.data.activity.filter((e) => e.entityType === 'testCase').sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 8);
+  const activity = store.data.activity.filter(e => {
+    const moduleId = (e.entityType === 'testCase' && store.get('testCases', e.entityId)?.moduleId) || e.moduleId;
+    return !store.get('modules', moduleId)?.archived;
+  });
+  const recent = activity.filter((e) => e.entityType === 'testCase').sort((a, b) => b.timestamp.localeCompare(a.timestamp)).slice(0, 8);
 
   const caseList = (list, emptyText) => (list.length
     ? h('div', { class: 'list' }, list.slice(0, 6).map((c) => h('a', { class: 'list-item', href: `#/cases/${c.id}` },
@@ -156,7 +160,7 @@ export function render({ store, root, setCrumbs }) {
     root.append(card({ title: 'Developer execution report', cls: 'developer-report-card',
       actions: h('a', { class: 'small', href: '#/assign' }, 'Manage assignments'),
       body: h('div', { class: 'developer-report' },
-        h('p', { class: 'muted small' }, 'All non-deleted assigned cases. Completed means executed, not passed. Reports reflect the shared team workspace.'),
+        h('p', { class: 'muted small' }, 'Assigned cases in active modules. Completed means executed, not passed.'),
         h('div', { class: 'developer-table-wrap' }, h('table', { class: 'developer-table' },
           h('thead', null, h('tr', null, ['Developer', 'Assigned', 'Pending', 'Completed', 'Progress'].map((label) => h('th', { scope: 'col' }, label)))),
           h('tbody', null, rows.map((row) => h('tr', null,
@@ -175,7 +179,7 @@ export function render({ store, root, setCrumbs }) {
     h('div', { class: 'completion-summary' },
       h('div', null, h('span', { class: 'completion-eyebrow' }, 'EXECUTION PROGRESS'),
         h('h2', null, 'Every test accounted for.'),
-        h('p', { class: 'muted small' }, 'Track execution separately from review. Completed does not mean passed. Includes all non-deleted cases.')),
+        h('p', { class: 'muted small' }, 'Execution progress for cases in active modules. Completed does not mean passed.')),
       h('div', { class: 'completion-ring', role: 'img', 'aria-label': `${percent}% completed: ${completed.length} completed, ${pending.length} pending`, style: { background: `conic-gradient(var(--ok) ${percent}%, var(--border) 0)` } },
         h('div', null, h('strong', null, `${percent}%`), h('span', null, 'completed')))),
     h('div', { class: 'completion-metrics' },
@@ -199,7 +203,7 @@ export function render({ store, root, setCrumbs }) {
       card({ title: 'Module coverage', actions: h('span', { class: 'muted small' }, 'documented vs. target'), body: h('div', { class: 'stack', style: { gap: '12px' } }, coverage, h('p', { class: 'muted small' }, 'Counts documented, non-deprecated cases against the target your team entered per module. This is not code coverage.')) }),
       h('div', { class: 'stack' },
         card({ title: 'Case status', body: statusStack }),
-        card({ title: 'Additions & updates', actions: h('span', { class: 'muted small' }, 'last 14 days'), body: trendChart(store.data.activity) }))),
+        card({ title: 'Additions & updates', actions: h('span', { class: 'muted small' }, 'last 14 days'), body: trendChart(activity) }))),
     h('div', { class: 'grid grid-3', style: { marginBottom: '16px' } },
       card({ title: 'Assigned to me', flush: true, body: caseList(mine, me ? 'Nothing assigned to you.' : 'Choose a profile to see your assignments.'), actions: me && h('a', { class: 'small', href: libLink({ assignee: me.id }) }, 'View all') }),
       card({ title: 'Awaiting review', flush: true, body: caseList(review, 'No cases are waiting for review.'), actions: h('a', { class: 'small', href: libLink({ status: 'Ready for Review' }) }, 'View all') }),

@@ -4,6 +4,7 @@ import { pageHead, card, avatar, banner, plainChip, menu } from '../components/u
 import { formDialog, openModal } from '../components/modal.js';
 import { toast, toastError } from '../components/toast.js';
 import { memberAccess } from '../cloud.js';
+import { libraryCases } from '../visibility.js';
 
 const ROLE_HELP = {
   Admin: 'Everything, incl. team edits, permanent delete, reset',
@@ -96,7 +97,7 @@ export function render({ store, root, setCrumbs, profilePicker, authMode }) {
   setCrumbs([{ label: 'Team' }]);
   const canEdit = store.can('team.edit');
   const me = store.actor();
-  const active = store.activeCases();
+  const active = libraryCases(store);
 
   root.append(pageHead({
     title: 'Team',
